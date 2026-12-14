@@ -361,9 +361,9 @@ async all(){const[c,p,r]=await Promise.all([rd([core,r4],'coreAll'),rd([pub,r5,c
  const orders=c.orders.map(o=>({...o,store_nome:(sm[o.store_id]||{}).nome||'Loja'})).sort(desc('created_at'));
  return self.last={stores,prods,orders,stories:r.stories||[],replies:r.replies||[],reviews:r.reviews.sort(desc('created_at')),favs:r.favRows.filter(x=>x.user_email===em).map(x=>x.product_id),fols:r.folRows.filter(x=>x.user_email===em).map(x=>x.store_id),favCount:cnt(r.favRows,'product_id'),folCount:cnt(r.folRows,'store_id'),notifs:r.notifs.sort(desc('created_at')),mine:stores.find(s=>s.owner_email===em)||null}},
 async createStore(x,foto,docs,u){const id=uuid(),f=await core.photo(foto),dd=[];for(const d of docs)dd.push(await core.doc(d));await wr([core],[r4],'createStore',{...x,id,foto_url:f,docs:dd,owner_email:u.email})},
-async addProduct(x,foto,u){const id=uuid(),f=await pub.photo(foto);await wr([core,pub],[r4,r5],'addProduct',{...x,id,foto_url:f,owner_email:u.email})},
+async addProduct(x,fotos,u){const id=uuid(),f=await juntaFotos(fotos,pub);await wr([core,pub],[r4,r5],'addProduct',{...x,id,foto_url:f,owner_email:u.email})},
 async updateStore(id,x,f){if(f)x={...x,foto_url:await core.photo(f)};await wr([core],[r4],'updateStore',id,x)},
-async updateProduct(id,x,f){if(f)x={...x,foto_url:await pub.photo(f)};await wr([core,pub],[r4,r5],'updateProduct',id,x)},
+async updateProduct(id,x,l){if(l)x={...x,foto_url:await juntaFotos(l,pub)};await wr([core,pub],[r4,r5],'updateProduct',id,x)},
 async addReply(x){await wr([rea],[r6],'addReply',x)},
 async addStory(x,foto){await wr([core,pub],[r4,r5],'addStory',{...x,id:uuid(),foto_url:await pub.photo(foto)})},
 async delProduct(id){await wr([core,pub],[r4,r5],'delProduct',id)},
@@ -393,7 +393,10 @@ let st={user:null,scr:'auth',tab:'home',mode:'in',tipo:'cliente',f:{},d:{stores:
 try{st.cart=JSON.parse(localStorage.getItem(CK)||'[]')}catch(e){}
 const saveCart=()=>{try{localStorage.setItem(CK,JSON.stringify(st.cart))}catch(e){}};
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2200)}
-const th=(o,fb)=>o&&o.foto_url?`<img src="${esc(o.foto_url)}" alt="">`:fb;
+/* até 4 fotos por produto, guardadas em foto_url separadas por "|" */
+const MAXF=4,lf=u=>String(u||'').split('|').filter(Boolean);
+async function juntaFotos(l,be){const r=[];for(const f of l.slice(0,MAXF))r.push(typeof f==='string'?f:await be.photo(f));const t=r.join('|');if(be.tipo==='firebase'&&t.length>950000)throw Error('Fotos grandes demais. Escolhe menos fotos.');return t}
+const th=(o,fb)=>o&&o.foto_url?`<img src="${esc(lf(o.foto_url)[0])}" alt=""${o.preco!==undefined?` data-f="${esc(o.foto_url)}"`:''}>`:fb;
 const sEm=s=>EM[s.categoria]||'🏬';
 const AS=()=>st.d.stores.filter(s=>s.status==='ativa');
 const VP=()=>{const ids=new Set(AS().map(s=>s.id));return st.d.prods.filter(p=>ids.has(p.store_id))};
@@ -471,9 +474,9 @@ minhaloja(){const s=st.d.mine;if(!s)return V.criarloja();const pr=st.d.prods.fil
 <div class="sec" style="margin-top:14px"><h2>Pedidos recebidos</h2></div>${od.map(o=>oc(o,true)).join('')||'<p style="padding:0 16px 10px;color:var(--mu);font-size:13px">Sem pedidos ainda.</p>'}
 <div class="sec"><h2>Produtos (${pr.length})</h2></div><button class="btn" onclick="go('addprod')" style="margin-bottom:8px">${ic('plus')} Publicar produto</button>
 ${pr.map(p=>`<div class="mini"><div class="th">${th(p,'📦')}</div><div><b>${esc(p.nome)}</b><br>${fm(p.preco)} · stock ${p.stock}</div><button class="ghost" onclick="delP('${p.id}')">Apagar</button></div>`).join('')}`},
-addprod(){return `<div class="bar"><button onclick="back()" aria-label="Voltar">${ic('back')}</button><h1>Publicar produto</h1><span style="width:22px"></span></div><div class="fm"><div class="guia"><b>📋 Como publicar</b><ol><li>Foto nítida, fundo limpo, produto ao centro.</li><li>Nome curto e claro (ex.: "Ténis Desportivo Branco").</li><li>Preço em MT, só números.</li><li>Stock = unidades disponíveis. Quando chegar a 0 aparece "Esgotado".</li><li>Tamanhos só se houver (S, M, L, XL).</li></ol>Ao publicar, o produto aparece na hora para todos os clientes, na tua loja e na página inicial.</div><label>Nome do produto *</label><input id="pn" oninput="prev()"><label>Preço (MT) *</label><input id="pp" type="number" min="0" oninput="prev()"><label>Stock *</label><input id="ps" type="number" min="0" value="1"><label>Tamanhos (opcional)</label><input id="pt" placeholder="S, M, L, XL"><label>Foto do produto *</label><input id="pf" type="file" accept="image/*" onchange="prev()"><label>Pré-visualização (como os clientes vão ver)</label><div id="prev" style="width:170px"></div><div id="err" class="err"></div><button class="btn" id="sbtn" onclick="saveProd()">Publicar</button></div>`}
+addprod(){return `<div class="bar"><button onclick="back()" aria-label="Voltar">${ic('back')}</button><h1>Publicar produto</h1><span style="width:22px"></span></div><div class="fm"><div class="guia"><b>📋 Como publicar</b><ol><li>Foto nítida, fundo limpo, produto ao centro.</li><li>Nome curto e claro (ex.: "Ténis Desportivo Branco").</li><li>Preço em MT, só números.</li><li>Stock = unidades disponíveis. Quando chegar a 0 aparece "Esgotado".</li><li>Tamanhos só se houver (S, M, L, XL).</li></ol>Ao publicar, o produto aparece na hora para todos os clientes, na tua loja e na página inicial.</div><label>Nome do produto *</label><input id="pn" oninput="prev()"><label>Preço (MT) *</label><input id="pp" type="number" min="0" oninput="prev()"><label>Stock *</label><input id="ps" type="number" min="0" value="1"><label>Tamanhos (opcional)</label><input id="pt" placeholder="S, M, L, XL"><label>Fotos do produto * (até 4)</label><input id="pf" class="mf" type="file" accept="image/*" multiple><label>Pré-visualização (como os clientes vão ver)</label><div id="prev" style="width:170px"></div><div id="err" class="err"></div><button class="btn" id="sbtn" onclick="saveProd()">Publicar</button></div>`}
 };
-function prev(){const e=$('#prev');if(!e)return;const f=$('#pf').files[0],n=($('#pn').value||'Nome do produto'),p=+$('#pp').value||0;e.innerHTML=`<div class="pc"><div class="im">${f?`<img src="${URL.createObjectURL(f)}" alt="">`:'📦'}</div><div class="in">${esc(n)}<div class="pr">${fm(p)}</div><div class="stock">${ic('check')} Em stock</div></div></div>`}
+function prev(){const e=$('#prev');if(!e)return;const f=sel[0],n=($('#pn').value||'Nome do produto'),p=+$('#pp').value||0;e.innerHTML=`<div class="pc"><div class="im">${f?`<img src="${esc(f.src)}" alt="" style="object-fit:contain">`:'📦'}</div><div class="in">${esc(n)}<div class="pr">${fm(p)}</div><div class="stock">${ic('check')} Em stock</div></div></div>`}
 function openNotifs(){const ids=st.d.notifs.filter(n=>!n.lido).map(n=>n.id);st.fresh=ids;go('notifs');if(ids.length)DB.markRead(ids).then(load).then(()=>{if(st.scr==='notifs'||st.tab==='home')render()}).catch(()=>0)}
 function cap(){const g=i=>($('#'+i)||{}).value;st.f={nome:g('nome')||st.f.nome,tel:g('tel')||st.f.tel,email:g('email')||st.f.email};st.err=''}
 function rl(){render();const n=$('#q');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}}
@@ -494,8 +497,8 @@ async function saveStore(){const g=i=>($('#'+i).value||'').trim(),foto=$('#foto'
  try{if(!g('snome')||!g('end')||!g('cid'))throw Error('Preenche nome, endereço e cidade.');let geo=st.geo;if(!geo){const m=g('coord').match(/(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)/);if(m)geo={lat:+m[1],lng:+m[2]}}
   if(!geo)throw Error('Marca a localização da loja (GPS ou coordenadas).');if(!foto)throw Error('Escolhe a foto da loja.');if(!docs.length)throw Error('Anexa pelo menos 1 comprovativo.');
   $('#sbtn').disabled=true;$('#sbtn').textContent='A guardar...';await DB.createStore({nome:g('snome'),categoria:g('scat'),descricao:g('sdesc'),endereco:g('end'),cidade:g('cid'),lat:geo.lat,lng:geo.lng,whatsapp:g('swa')},foto,docs,st.user);st.geo=null;await load();toast('Loja criada! Agora publica um produto.');go('minhaloja')}catch(e){ferr(msg(e));$('#sbtn').textContent='Criar loja'}}
-async function saveProd(){const g=i=>($('#'+i).value||'').trim(),f=$('#pf').files[0];
- try{if(!g('pn')||g('pp')===''||g('ps')==='')throw Error('Preenche nome, preço e stock.');if(!f)throw Error('Escolhe a foto do produto.');
+async function saveProd(){const g=i=>($('#'+i).value||'').trim(),f=sel.map(x=>x.v);
+ try{if(!g('pn')||g('pp')===''||g('ps')==='')throw Error('Preenche nome, preço e stock.');if(!f.length)throw Error('Escolhe pelo menos 1 foto do produto.');
   $('#sbtn').disabled=true;$('#sbtn').textContent='A publicar...';await DB.addProduct({store_id:st.d.mine.id,nome:g('pn'),preco:+g('pp'),stock:parseInt(g('ps'),10)||0,tamanhos:g('pt').split(',').map(x=>x.trim()).filter(Boolean)},f,st.user);await load();toast('Produto publicado ✓');go('minhaloja')}catch(e){ferr(msg(e));$('#sbtn').textContent='Publicar'}}
 async function delP(id){if(!confirm('Apagar este produto?'))return;try{await DB.delProduct(id);await load();render()}catch(e){toast('Erro: '+msg(e))}}
 /* ===== visual novo: ecrãs ===== */
@@ -566,10 +569,10 @@ V.minhaloja=()=>{const s=st.d.mine;if(!s)return V.criarloja();const pr=st.d.prod
 const topo=t=>`<div class="bar"><button onclick="back()" aria-label="Voltar">${ic('back')}</button><h1>${t}</h1><span style="width:22px"></span></div>`;
 const campo=(l,id,v,tp)=>`<label for="${id}">${l}</label><input id="${id}" type="${tp||'text'}" value="${esc(v)}">`;
 V.editloja=()=>{const s=st.d.mine;return topo('Editar perfil')+`<div class="fm">${campo('Nome da loja','en',s.nome)}<label>Categoria</label><select id="ec">${CATS.map(c=>`<option ${c[0]===s.categoria?'selected':''}>${c[0]}</option>`).join('')}</select><label>Descrição</label><textarea id="ed" rows="3">${esc(s.descricao)}</textarea>${campo('Endereço','ee',s.endereco)}${campo('Cidade / bairro','eci',s.cidade)}${campo('WhatsApp','ew',s.whatsapp,'tel')}${campo('Nova foto (opcional)','ef','','file')}<p style="font-size:12px;color:var(--mu);margin-top:8px">Os produtos, seguidores e pedidos mantêm-se.</p><div id="err" class="err"></div><button class="btn" id="sbtn" onclick="saveEdit()">Guardar alterações</button></div>`};
-V.editprod=()=>{const p=gp(st.eid);if(!p)return V.minhaloja();return topo('Editar produto')+`<div class="fm">${campo('Nome','en',p.nome)}${campo('Preço (MT)','ep',p.preco,'number')}${campo('Stock (0 = esgotado)','es',p.stock,'number')}${campo('Tamanhos','et',(p.tamanhos||[]).join(', '))}${campo('Nova foto (opcional)','ef','','file')}<div id="err" class="err"></div><button class="btn" id="sbtn" onclick="saveEdit()">Guardar alterações</button></div>`};
-async function saveEdit(){const g=i=>$('#'+i).value.trim(),f=$('#ef').files[0];
+V.editprod=()=>{const p=gp(st.eid);if(!p)return V.minhaloja();return topo('Editar produto')+`<div class="fm">${campo('Nome','en',p.nome)}${campo('Preço (MT)','ep',p.preco,'number')}${campo('Stock (0 = esgotado)','es',p.stock,'number')}${campo('Tamanhos','et',(p.tamanhos||[]).join(', '))}<label>Fotos do produto (até 4)</label><input id="pf" class="mf" type="file" accept="image/*" multiple><div id="err" class="err"></div><button class="btn" id="sbtn" onclick="saveEdit()">Guardar alterações</button></div>`};
+async function saveEdit(){const g=i=>$('#'+i).value.trim(),f=$('#ef')&&$('#ef').files[0];
  try{if(st.scr==='editloja'){if(!g('en')||!g('ee')||!g('eci'))throw Error('Preenche nome, endereço e cidade.');$('#sbtn').disabled=true;await DB.updateStore(st.d.mine.id,{nome:g('en'),categoria:g('ec'),descricao:g('ed'),endereco:g('ee'),cidade:g('eci'),whatsapp:g('ew')},f)}
-  else{if(!g('en')||g('ep')===''||g('es')===''||+g('ep')<0)throw Error('Preenche nome, preço e stock.');$('#sbtn').disabled=true;await DB.updateProduct(st.eid,{nome:g('en'),preco:+g('ep'),stock:Math.max(0,parseInt(g('es'),10)||0),tamanhos:g('et').split(',').map(x=>x.trim()).filter(Boolean)},f)}
+  else{if(!g('en')||g('ep')===''||g('es')===''||+g('ep')<0)throw Error('Preenche nome, preço e stock.');$('#sbtn').disabled=true;await DB.updateProduct(st.eid,{nome:g('en'),preco:+g('ep'),stock:Math.max(0,parseInt(g('es'),10)||0),tamanhos:g('et').split(',').map(x=>x.trim()).filter(Boolean)},sel.length?sel.map(x=>x.v):null)}
   await load();toast('Alterações guardadas ✓');go('minhaloja')}catch(e){ferr(msg(e))}}
 async function esgotar(id){try{await DB.updateProduct(id,{stock:0});await load();render();toast('Marcado como esgotado')}catch(e){toast('Erro: '+msg(e))}}
 /* ===== comentarios e detalhe da notificacao ===== */
@@ -657,7 +660,7 @@ V.minhaloja=()=>loja2().replace('<div class="tiles">',`<div class="tiles"><butto
 const cita=r=>`<div class="qt"><b>Em resposta a ${esc(r.autor)}</b><span>${esc(r.texto)||'Avaliação sem comentário'}</span></div>`;
 /* ===== escolher fotos ===== */
 const CAM='<svg class="i" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="4"/></svg>',FIC='<svg class="i" viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6zM14 2v6h6M12 11v7M9 14l3-3 3 3"/></svg>';
-function enfeita(){document.querySelectorAll('#view input[type=file]:not([data-up])').forEach(i=>{i.dataset.up=1;const doc=i.multiple,red=!doc&&(i.id==='foto'||(i.id==='ef'&&st.scr==='editloja')),nome=doc?'Anexar comprovativos':red?'Foto da loja':'Adicionar foto';
+function enfeita(){document.querySelectorAll('#view input[type=file]:not([data-up]):not(.mf)').forEach(i=>{i.dataset.up=1;const doc=i.multiple,red=!doc&&(i.id==='foto'||(i.id==='ef'&&st.scr==='editloja')),nome=doc?'Anexar comprovativos':red?'Foto da loja':'Adicionar foto';
  const l=document.createElement('label');l.className='up'+(red?' red':'')+(doc?' doc':'');i.before(l);l.innerHTML=`<span class="ci1">${doc?FIC:CAM}</span><span class="tx">${nome}</span>`;l.appendChild(i);i.setAttribute('aria-label',nome);
  const mostra=src=>{let m=l.querySelector('img');if(!m){m=document.createElement('img');m.alt='';l.prepend(m)}m.src=src;l.classList.add('tem')};
  const atual=i.id==='ef'&&(st.scr==='editloja'?st.d.mine:gp(st.eid));if(atual&&atual.foto_url)mostra(atual.foto_url);
@@ -848,6 +851,69 @@ const abre=()=>{const m=location.hash.match(/^#p=([\w-]+)/);if(!m||feito===m[1]|
  setTimeout(()=>{const p=gp(id);if(p&&AS().some(s=>s.id===p.store_id))go('product',{pid:id,size:null,q:1});else toast('Este produto já não está disponível')},60)};
 const ld=load;load=async function(){await ld.apply(this,arguments);const r=st.d.reviews||[];st.d.pr=r.filter(x=>x.product_id);st.d.reviews=r.filter(x=>!x.product_id);abre()};
 addEventListener('hashchange',()=>{feito=null;abre()});
+})();
+
+/* ===== várias fotos: escolher, deslizar e ver por inteiro ===== */
+let sel=[];
+(()=>{
+const css=document.createElement('style');css.textContent=`
+img[data-f]{object-fit:contain!important;cursor:zoom-in}
+.pc .im{height:150px}.gc .im{height:130px}
+.fc{position:relative}.pim.fc,.hero.fc{display:block;height:auto;font-size:14px}
+.fc .tr,#zf .tr{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.fc .tr::-webkit-scrollbar,#zf .tr::-webkit-scrollbar{display:none}
+.fc .tr img{flex:0 0 100%;width:100%;height:360px;scroll-snap-align:center;scroll-snap-stop:always}
+.fc.um .tr img{height:auto}
+.fc .cn,#zf .cn{position:absolute;right:10px;top:10px;background:#000a;color:#fff;font:700 12px system-ui;padding:4px 10px;border-radius:12px}
+.fc.hero .cn{top:auto;bottom:10px}
+.fc .st,#zf .st{position:absolute;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:50%;background:#000a;color:#fff;font:700 22px system-ui;display:grid;place-items:center;z-index:2}
+.st.e{left:8px}.st.d{right:8px}
+#zf{position:fixed;inset:0;z-index:3000;background:#000;display:flex}
+#zf .tr{flex:1;height:100%}
+#zf .tr img{flex:0 0 100%;width:100%;height:100%;object-fit:contain;scroll-snap-align:center;scroll-snap-stop:always}
+#zf .fx{position:absolute;left:12px;top:max(12px,env(safe-area-inset-top));width:42px;height:42px;border-radius:50%;background:#fff3;color:#fff;font-size:26px;z-index:3}
+#zf .cn{top:max(20px,env(safe-area-inset-top))}
+.fts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0}
+.fts>div,.fts>label{position:relative;aspect-ratio:1;border-radius:16px;background:var(--gl);overflow:hidden;display:grid;place-items:center;color:var(--g);font-weight:700;text-align:center;margin:0;cursor:pointer}
+.fts img{width:100%;height:100%;object-fit:contain}
+.fts button{position:absolute;right:6px;top:6px;width:30px;height:30px;border-radius:50%;background:#000b;color:#fff;font-size:18px}
+.fts small{position:absolute;left:6px;bottom:6px;background:#000b;color:#fff;border-radius:8px;padding:2px 8px}
+`;document.head.appendChild(css);
+
+const setas=n=>n>1?`<span class="st e" role="button" aria-label="Foto anterior">‹</span><span class="st d" role="button" aria-label="Foto seguinte">›</span><span class="cn">1/${n}</span>`:'';
+const carro=(u,cls,extra)=>{const l=lf(u);return `<div class="fc ${cls} ${l.length>1?'':'um'}"><div class="tr">${l.map(x=>`<img src="${esc(x)}" alt="" data-f="${esc(u)}">`).join('')}</div>${setas(l.length)}${extra||''}</div>`};
+
+const post1=post;
+post=p=>{const h=post1(p);return p.foto_url?h.replace(/<button class="pim"[\s\S]*?<\/button>/,()=>carro(p.foto_url,'pim')):h};
+const prodF=V.product;
+V.product=()=>{const h=prodF(),p=gp(st.pid);if(!p||!p.foto_url)return h;
+ return h.replace(/<div class="hero( esg)?">[\s\S]*?(<button class="heart[\s\S]*?<\/button>)<\/div><div class="dots">[\s\S]*?<\/div>/,(m,e,c)=>carro(p.foto_url,'hero'+(e||''),c))};
+
+/* contador ao deslizar */
+document.addEventListener('scroll',e=>{const t=e.target;if(!t.classList||!t.classList.contains('tr'))return;const c=t.parentElement.querySelector('.cn');if(c)c.textContent=(Math.round(t.scrollLeft/t.clientWidth)+1)+'/'+t.children.length},true);
+
+const fecha=()=>{const z=$('#zf');if(z)z.remove()};
+const sair=()=>{if(history.state&&history.state.zf)history.back();else fecha()};
+function abre(u,i){const l=lf(u);fecha();const z=document.createElement('div');z.id='zf';z.setAttribute('role','dialog');
+ z.innerHTML=`<div class="tr">${l.map(x=>`<img src="${esc(x)}" alt="">`).join('')}</div><button class="fx" aria-label="Fechar">×</button>${setas(l.length)}`;
+ document.body.appendChild(z);const t=z.querySelector('.tr');t.scrollLeft=i*t.clientWidth;const c=z.querySelector('.cn');if(c)c.textContent=(i+1)+'/'+l.length;
+ try{history.pushState({v:1,zf:1},'')}catch(e){}}
+addEventListener('popstate',e=>{if($('#zf')){fecha();e.stopImmediatePropagation()}},true);
+addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#zf'))sair()});
+document.addEventListener('click',e=>{const t=e.target,s=t.closest('.st'),img=t.closest('img[data-f]');
+ if(s){e.stopPropagation();e.preventDefault();const tr=s.parentElement.querySelector('.tr');tr.scrollBy({left:(s.classList.contains('e')?-1:1)*tr.clientWidth,behavior:'smooth'})}
+ else if(t.closest('#zf .fx')){e.stopPropagation();sair()}
+ else if(img&&!img.closest('.sty')){e.stopPropagation();e.preventDefault();const u=img.getAttribute('data-f');abre(u,Math.max(0,lf(u).indexOf(img.getAttribute('src'))))}},true);
+
+/* escolher até 4 fotos */
+function monta(i){i.dataset.up=1;i.hidden=true;
+ const p=st.scr==='editprod'&&gp(st.eid);sel=p?lf(p.foto_url).map(u=>({v:u,src:u})):[];
+ const g=document.createElement('div');g.className='fts';i.before(g);
+ const desenha=()=>{g.innerHTML=sel.map((x,k)=>`<div><img src="${esc(x.src)}" alt="Foto ${k+1}">${k?'':'<small>Capa</small>'}<button type="button" data-k="${k}" aria-label="Retirar foto">×</button></div>`).join('')+(sel.length<MAXF?`<label for="${i.id}">+ Adicionar foto<br>${sel.length}/${MAXF}</label>`:'');if(st.scr==='addprod')prev()};
+ g.onclick=e=>{const b=e.target.closest('button[data-k]');if(b){sel.splice(+b.dataset.k,1);desenha()}};
+ i.onchange=()=>{const n=[...i.files],livre=MAXF-sel.length;if(n.length>livre)toast('No máximo 4 fotos por produto');sel.push(...n.slice(0,livre).map(f=>({v:f,src:URL.createObjectURL(f)})));i.value='';desenha()};
+ desenha()}
+new MutationObserver(()=>{const i=document.querySelector('#view input.mf:not([data-up])');if(i)monta(i)}).observe($('#view'),{childList:true,subtree:true});
 })();
 
 (async()=>{try{await DB.init()}catch(e){console.error(e)}if(DB.demo)$('#demo').style.display='block';if(DB.needsConfig){st.scr='config';return render()}
