@@ -1,0 +1,61 @@
+// VITRINE MZ - regras do FIREBASE. Console > Firestore Database > Regras > colar > Publicar.
+// Em Authentication > Metodo de login: ative "E-mail/senha". Use o mesmo arquivo em cada projeto Firebase.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function logado() { return request.auth != null; }
+    function donoLoja(sid) { return get(/databases/$(database)/documents/stores/$(sid)).data.owner == request.auth.uid; }
+    match /users/{u} { allow read, write: if logado() && request.auth.uid == u; }
+    match /stores/{id} {
+      allow read: if logado() && (resource.data.status == 'ativa' || resource.data.owner == request.auth.uid);
+      allow create: if logado() && request.resource.data.owner == request.auth.uid
+        && request.resource.data.owner_email == request.auth.token.email
+        && request.resource.data.status == 'em_analise';
+      allow update: if logado() && resource.data.owner == request.auth.uid
+        && request.resource.data.owner == resource.data.owner
+        && (request.resource.data.status == resource.data.status
+          || (resource.data.status == 'em_analise' && request.resource.data.status == 'ativa'
+              && resource.data.docsCount > 0
+              && getAfter(/databases/$(database)/documents/products/$(request.resource.data.firstProduct)).data.store_id == id));
+    }
+    match /products/{id} {
+      allow read: if logado();
+      allow create: if logado() && request.resource.data.owner == request.auth.uid && request.resource.data.owner_email == request.auth.token.email;
+      allow update, delete: if logado() && resource.data.owner == request.auth.uid;
+    }
+    match /docs/{id} {
+      allow create: if logado() && request.resource.data.owner == request.auth.uid;
+      allow read: if logado() && resource.data.owner == request.auth.uid;
+    }
+    match /orders/{id} {
+      allow create: if logado() && request.resource.data.user_id == request.auth.uid && request.resource.data.status == 'pendente';
+      allow read: if logado() && (resource.data.user_id == request.auth.uid || donoLoja(resource.data.store_id));
+      allow update: if logado() && donoLoja(resource.data.store_id) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+    }
+    match /favorites/{id} {
+      allow read: if logado();
+      allow create: if logado() && request.resource.data.user_id == request.auth.uid;
+      allow delete: if logado() && resource.data.user_id == request.auth.uid;
+    }
+    match /follows/{id} {
+      allow read: if logado();
+      allow create: if logado() && request.resource.data.user_id == request.auth.uid;
+      allow delete: if logado() && resource.data.user_id == request.auth.uid;
+    }
+    match /reviews/{id} { allow read: if logado(); allow create: if logado() && request.resource.data.user_id == request.auth.uid; }
+    match /stories/{id} {
+      allow read: if logado();
+      allow create: if logado() && request.resource.data.owner == request.auth.uid && donoLoja(request.resource.data.store_id);
+      allow delete: if logado() && resource.data.owner == request.auth.uid;
+    }
+    match /replies/{id} {
+      allow read: if logado();
+      allow create: if logado() && request.resource.data.user_id == request.auth.uid
+        && (request.resource.data.loja == false || donoLoja(request.resource.data.store_id));
+    }
+    match /notifs/{id} {
+      allow read, update: if logado() && resource.data.to_email == request.auth.token.email;
+      allow create: if logado() && request.resource.data.from_uid == request.auth.uid;
+    }
+  }
+}
