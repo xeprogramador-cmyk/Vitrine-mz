@@ -674,7 +674,7 @@ go=function(scr,o){const de={scr:st.scr,tab:st.tab,sid:st.sid,pid:st.pid,ss:st.s
  else{const i=hist.findIndex(h=>chave(h)===chave(para));if(i>=0)hist.length=i;else if(de.scr!=='auth'&&!FORMS.includes(de.scr)&&chave(de)!==chave(para))hist.push(de)}
  ir(scr,o);if(hist.length)guarda()};
 function back(){const h=hist.pop()||{scr:'home',tab:'home',y:0},{y,...e}=h;Object.assign(st,e);render();$('#view').scrollTop=y}
-addEventListener('popstate',()=>{if($('#sv')){closeStory();render();guarda()}else if(hist.length){back();if(hist.length)guarda()}});
+addEventListener('popstate',()=>{const z=$('#zf');if(z){z.remove()}else if($('#sv')){closeStory();render();guarda()}else if(hist.length){back();if(hist.length)guarda()}});
 /* ===== lojas perto de mim: mini GPS (mapa, perfil da loja, percurso) ===== */
 (()=>{
 const css=document.createElement('style');css.textContent=`
@@ -857,7 +857,7 @@ addEventListener('hashchange',()=>{feito=null;abre()});
 let sel=[];
 (()=>{
 const css=document.createElement('style');css.textContent=`
-img[data-f]{object-fit:contain!important;cursor:zoom-in}
+img[data-f]{object-fit:contain!important;cursor:pointer}.hero img[data-f]{cursor:zoom-in}
 .pc .im{height:150px}.gc .im{height:130px}
 .fc{position:relative}.pim.fc,.hero.fc{display:block;height:auto;font-size:14px}
 .fc .tr,#zf .tr{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
@@ -898,12 +898,14 @@ function abre(u,i){const l=lf(u);fecha();const z=document.createElement('div');z
  z.innerHTML=`<div class="tr">${l.map(x=>`<img src="${esc(x)}" alt="">`).join('')}</div><button class="fx" aria-label="Fechar">×</button>${setas(l.length)}`;
  document.body.appendChild(z);const t=z.querySelector('.tr');t.scrollLeft=i*t.clientWidth;const c=z.querySelector('.cn');if(c)c.textContent=(i+1)+'/'+l.length;
  try{history.pushState({v:1,zf:1},'')}catch(e){}}
-addEventListener('popstate',e=>{if($('#zf')){fecha();e.stopImmediatePropagation()}},true);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#zf'))sair()});
 document.addEventListener('click',e=>{const t=e.target,s=t.closest('.st'),img=t.closest('img[data-f]');
  if(s){e.stopPropagation();e.preventDefault();const tr=s.parentElement.querySelector('.tr');tr.scrollBy({left:(s.classList.contains('e')?-1:1)*tr.clientWidth,behavior:'smooth'})}
  else if(t.closest('#zf .fx')){e.stopPropagation();sair()}
- else if(img&&!img.closest('.sty')){e.stopPropagation();e.preventDefault();const u=img.getAttribute('data-f');abre(u,Math.max(0,lf(u).indexOf(img.getAttribute('src'))))}},true);
+ else if(img&&!img.closest('.sty')){e.stopPropagation();e.preventDefault();const u=img.getAttribute('data-f'),i=Math.max(0,lf(u).indexOf(img.getAttribute('src')));
+  if(img.closest('.hero'))return abre(u,i);
+  /* 1º toque: página do produto; 2º toque (lá): foto inteira */
+  const p=st.d.prods.find(x=>x.foto_url===u);if(!p)return;go('product',{pid:p.id,size:null,q:1});const h=$('#view .hero .tr');if(h){h.scrollLeft=i*h.clientWidth;const c=h.parentElement.querySelector('.cn');if(c)c.textContent=(i+1)+'/'+h.children.length}}},true);
 
 /* escolher até 4 fotos */
 function monta(i){i.dataset.up=1;i.hidden=true;
