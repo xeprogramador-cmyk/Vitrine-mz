@@ -815,6 +815,31 @@ V.stores=()=>{let h=s0();const i=h.indexOf('<div class="lojas">');if(i>=0)h=h.sl
 V.store=l0;
 })();
 
+/* ===== comentar + partilhar com link do produto ===== */
+(()=>{
+const css=document.createElement('style');css.textContent=`
+.pac button{font-size:12.5px;gap:4px;padding:9px 2px}
+.pac button.cm{background:var(--gl);color:var(--g);font-weight:700}
+.pcm{padding:4px 16px 20px}.pcm .row2{display:flex;gap:10px;margin:10px 0 16px}.pcm .row2 .btn{flex:1;margin:0;width:auto;font-size:13px;padding:11px}.pcm h3{font-size:16px;margin:6px 0 8px}
+`;document.head.appendChild(css);
+P.cmt='<path d="M21 12a8 8 0 0 1-11.5 7L4 21l1.5-5A8 8 0 1 1 21 12z"/>';
+share=async id=>{const p=gp(id);if(!p)return;const url=location.href.split('#')[0]+'#p='+id,t=p.nome+' — '+fm(p.preco)+' na Vitrine MZ';
+ try{if(navigator.share)await navigator.share({title:p.nome,text:t,url});else{await navigator.clipboard.writeText(t+'\n'+url);toast('Link do produto copiado')}}catch(e){}};
+const post9=post;
+post=p=>{const n=st.d.reviews.filter(r=>r.store_id===p.store_id).length;
+ return post9(p).replace(/<button class="lk"[^>]*>[^<]*<\/button>/,'').replace('<button onclick="share(',`<button class="cm" onclick="go('store',{sid:'${p.store_id}',ss:'Comentários'})">${ic('cmt')}Comentar${n?' ('+n+')':''}</button><button onclick="share(`)};
+const pr0=V.product;
+V.product=()=>{const h=pr0(),p=gp(st.pid),s=p&&gs(p.store_id);if(!s)return h;st.sid=s.id;
+ const l=novos(st.d.reviews.filter(r=>r.store_id===s.id)),n=st.nota||5,dono=s.owner_email===st.user.email;
+ return h+`<div class="pcm"><div class="row2"><button class="btn out" onclick="share('${p.id}')">${ic('send')} Partilhar</button><button class="btn out" onclick="go('store',{sid:'${s.id}',ss:'Produtos'})">${ic('store')} Ver loja</button></div>
+<h3>Comentários${l.length?' ('+l.length+')':''}</h3>${dono?'':`<div class="est">${[1,2,3,4,5].map(i=>`<button aria-label="${i} estrelas" onclick="st.nota=${i};render()">${i<=n?'★':'☆'}</button>`).join('')}</div>`}<textarea id="rtxt" rows="2" placeholder="Escreve o teu comentário" oninput="st.rd=this.value">${esc(st.rd)}</textarea><button class="btn" style="width:100%;margin:8px 0 14px" onclick="addRev()">Publicar comentário</button>${l.slice(0,3).map(r=>coment(r)).join('')||'<p style="color:var(--mu)">Ainda não há comentários.</p>'}</div>`};
+let feito=null;
+const abre=()=>{const m=location.hash.match(/^#p=([\w-]+)/);if(!m||feito===m[1]||!st.user||!st.d.prods.length)return;const id=m[1];feito=id;
+ setTimeout(()=>{const p=gp(id);if(p&&AS().some(s=>s.id===p.store_id))go('product',{pid:id,size:null,q:1});else toast('Este produto já não está disponível')},60)};
+const ld=load;load=async function(){await ld.apply(this,arguments);abre()};
+addEventListener('hashchange',()=>{feito=null;abre()});
+})();
+
 (async()=>{try{await DB.init()}catch(e){console.error(e)}if(DB.demo)$('#demo').style.display='block';if(DB.needsConfig){st.scr='config';return render()}
  try{st.user=await DB.user();if(st.user){await load();startRT();st.scr='home'}}catch(e){console.error(e)}render()})();
 
