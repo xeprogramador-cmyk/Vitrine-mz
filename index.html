@@ -245,6 +245,8 @@ svg.em{width:1em;height:1em;vertical-align:-.12em;fill:none;stroke:currentColor;
 .up.red{width:150px;height:150px;min-height:0;margin:6px auto;border-radius:50%;padding:12px}
 .up.red.tem>.ci1{right:2px;bottom:2px}
 .up.doc{min-height:110px;padding:14px;overflow-wrap:anywhere}
+.ou{display:flex;align-items:center;gap:10px;margin:14px 0;color:var(--mu);font-size:13px}.ou::before,.ou::after{content:"";flex:1;height:1px;background:var(--bd)}
+.gbtn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:13px;border:1px solid #747775;border-radius:14px;background:#fff;color:#1f1f1f;font-weight:700;font-size:15px}.gbtn:disabled{opacity:.5}
 </style></head>
 <body><div id="app"><div id="demo" style="display:none">MODO EXEMPLO — os dados ficam só neste navegador (não há servidor)</div><div id="view"></div><nav class="nav" id="nav"></nav><div id="toast"></div></div>
 <script>
@@ -271,10 +273,11 @@ const shrink=async(f,max)=>{const d=await fileData(f);return new Promise(ok=>{co
 class SB{
  constructor(c){this.tipo='supabase';this.sb=supabase.createClient(c.url,c.key)}
  async q(p){const r=await p;if(r.error)throw r.error;return r.data}
- set(u){this.uid=u.id;this.email=(u.email||'').toLowerCase();const m=u.user_metadata||{};return{id:u.id,email:this.email,nome:m.nome||this.email,tel:m.telefone||''}}
+ set(u){this.uid=u.id;this.email=(u.email||'').toLowerCase();const m=u.user_metadata||{};return{id:u.id,email:this.email,nome:m.nome||m.full_name||m.name||this.email,tel:m.telefone||''}}
  async me(){const{data}=await this.sb.auth.getSession();return data.session?this.set(data.session.user):null}
  async signUp(e,p,nome,tel,tipo){const{data,error}=await this.sb.auth.signUp({email:e,password:p,options:{data:{nome,telefone:tel,tipo}}});if(error)throw error;if(data.session)this.set(data.session.user);return{confirm:!data.session}}
  async signIn(e,p){const{data,error}=await this.sb.auth.signInWithPassword({email:e,password:p});if(error)throw error;this.set(data.user)}
+ async google(){const{error}=await this.sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname,queryParams:{prompt:'select_account'}}});if(error)throw error}
  async signOut(){await this.sb.auth.signOut();this.uid=null}
  async up(b,blob,ext){const path=`${this.uid}/${Date.now()}_${Math.random().toString(36).slice(2,7)}.${ext}`;const{error}=await this.sb.storage.from(b).upload(path,blob,{contentType:blob.type||undefined});if(error)throw error;return b==='lojas'?this.sb.storage.from(b).getPublicUrl(path).data.publicUrl:path}
  async photo(f){const d=await shrink(f,800);return this.up('lojas',await (await fetch(d)).blob(),'jpg')}
@@ -306,6 +309,7 @@ class FBA{
  async me(){const u=await new Promise(r=>{const un=this.au.onAuthStateChanged(x=>{un();r(x)})});return u?this.prof(u):null}
  async signUp(e,p,nome,tel,tipo){const c=await this.au.createUserWithEmailAndPassword(e,p);await this.col('users').doc(c.user.uid).set({nome,tel,tipo});await this.prof(c.user);return{confirm:false}}
  async signIn(e,p){const c=await this.au.signInWithEmailAndPassword(e,p);await this.prof(c.user)}
+ async google(){const g=new firebase.auth.GoogleAuthProvider();g.setCustomParameters({prompt:'select_account'});const c=await this.au.signInWithPopup(g),d=this.col('users').doc(c.user.uid);if(!(await d.get()).exists)await d.set({nome:c.user.displayName||c.user.email,tel:'',tipo:'cliente'});await this.prof(c.user)}
  async signOut(){await this.au.signOut();this.uid=null}
  async photo(f){return shrink(f,800)}
  async doc(f){const d=/^image/.test(f.type)?await shrink(f,1100):await fileData(f);if(d.length>900000)throw Error('Comprovativo grande demais (máx. ~650 KB).');const id=uuid();await this.col('docs').doc(id).set({owner:this.uid,name:f.name,data:d});return id}
@@ -352,6 +356,7 @@ async init(){const c=BACKENDS.map(x=>valid(x)?x:null);self.needsConfig=!c.some(B
 status(){return BACKENDS.map((c,i)=>({n:i+1,papel:ROLE[i],tipo:valid(c)?c.tipo:'',estado:S[i]?(S[i].uid?'ligado':'sem sessão'):'vazio',erro:S[i]&&S[i].err||''}))},
 async user(){const u=await core.me();if(!u)return null;await Promise.all(A.filter(a=>a!==core).map(a=>a.me().catch(()=>null)));return u},
 async others(e,p,nome,tel,tipo,up){for(const a of A.filter(x=>x!==core)){try{if(up)await a.signUp(e,p,nome,tel,tipo);else await a.signIn(e,p)}catch(_){}if(!a.uid){try{if(up)await a.signIn(e,p);else await a.signUp(e,p,nome,tel,tipo)}catch(er){a.err=er.message}}}},
+async google(){await core.google()},
 async signUp(e,p,nome,tel,tipo){e=e.trim().toLowerCase();const r=await core.signUp(e,p,nome,tel,tipo);await self.others(e,p,nome,tel,tipo,true);return r},
 async signIn(e,p){e=e.trim().toLowerCase();await core.signIn(e,p);const u=await core.me();await self.others(e,p,u.nome,u.tel,'cliente',false)},
 async signOut(){A.forEach(a=>{try{a.stop&&a.stop()}catch(_){}});self.rt=0;await Promise.all(A.map(a=>a.signOut().catch(()=>0)))},
@@ -425,7 +430,7 @@ auth(){const u=st.mode==='up',f=st.f;return `<div style="padding:26px 22px"><div
 <div class="tabs" style="margin:0 0 6px"><button class="${u?'':'on'}" onclick="cap();st.mode='in';render()">Entrar</button><button class="${u?'on':''}" onclick="cap();st.mode='up';render()">Criar conta</button></div>
 ${u?`<div class="tipo" style="margin-top:12px"><button class="${st.tipo==='cliente'?'on':''}" onclick="cap();st.tipo='cliente';render()">🛒 Sou cliente</button><button class="${st.tipo==='loja'?'on':''}" onclick="cap();st.tipo='loja';render()">🏬 Tenho uma loja</button></div><label>Nome</label><input id="nome" value="${esc(f.nome)}" autocomplete="name"><label>Telefone / WhatsApp</label><input id="tel" type="tel" value="${esc(f.tel)}" placeholder="258 84 000 0000">`:''}
 <label>Email</label><input id="email" type="email" value="${esc(f.email)}" autocomplete="email"><label>Senha</label><input id="senha" type="password" placeholder="mínimo 6 caracteres" autocomplete="${u?'new-password':'current-password'}">
-<div id="err" class="err">${esc(st.err||'')}</div><button class="btn" style="width:100%;margin:0" id="sbtn" onclick="doAuth()">${u?'Criar conta':'Entrar'}</button></div>`},
+<div id="err" class="err">${esc(st.err||'')}</div><button class="btn" style="width:100%;margin:0" id="sbtn" onclick="doAuth()">${u?'Criar conta':'Entrar'}</button><div class="ou">ou</div><button class="gbtn" id="gbtn" onclick="doGoogle()">${GLOGO}Continuar com o Google</button></div>`},
 home(){const q=st.search.toLowerCase();let ss=AS().filter(s=>!st.cat||s.categoria===st.cat),pp=VP().filter(p=>{const s=gs(p.store_id);return(!st.cat||s.categoria===st.cat)&&(!q||p.nome.toLowerCase().includes(q)||s.nome.toLowerCase().includes(q))});if(q)ss=ss.filter(s=>s.nome.toLowerCase().includes(q)||pp.some(p=>p.store_id===s.id));
  return `<div class="top"><div class="logo"><i>🛍</i>VITRINE<span>MZ</span></div><button class="bell" onclick="openNotifs()">${ic('bell')}${(pend()||un())?'<b></b>':''}</button></div>
 <label class="search" style="margin-top:0">${ic('search')}<input id="q" placeholder="O que procuras hoje?" value="${esc(st.search)}" oninput="st.search=this.value;rl()" style="border:0;padding:12px 0"></label>
@@ -484,6 +489,13 @@ function render(){$('#view').innerHTML=V[st.scr]();const hide=st.scr==='auth'||s
  const n=[['home','Início','home'],['stores','Lojas','store'],['cart','Carrinho','cart'],['favs','Favoritos','heart'],['profile','Perfil','user']];
  $('#nav').innerHTML=n.map(t=>`<button class="${st.tab===t[0]?'on':''}" onclick="go('${t[0]}')">${ic(t[2])}${t[0]==='cart'&&cc()?`<b>${cc()}</b>`:''}${t[1]}</button>`).join('')}
 const msg=e=>{const m=(e&&e.message)||String(e);return/Invalid login|invalid-credential|wrong-password|user-not-found/i.test(m)?'Email ou senha incorrectos.':/already registered|already exists|email-already-in-use/i.test(m)?'Este email já tem conta. Usa "Entrar".':/Email not confirmed/i.test(m)?'Confirma o teu email antes de entrar.':m};
+const GLOGO='<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.3 5.5-4.8 7.2l7.7 6C44.4 38 47 31.9 47 24.6z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.400-.8-3-.8-4.600s.3-3.2.8-4.600l-8-6.2C.9 16.500 0 20.100 0 24s.9 7.500 2.600 10.800z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.400-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z"/></svg>';
+async function doGoogle(){cap();const b=$('#gbtn');b.disabled=true;
+ try{try{sessionStorage.setItem('vmz_g',st.mode==='up'?st.tipo:'')}catch(e){}
+  await DB.google();const u=await DB.user();if(u){st.user=u;await entraGoogle()}}
+ catch(e){ferr(msg(e));b.disabled=false}}
+async function entraGoogle(){let t='';try{t=sessionStorage.getItem('vmz_g')||'';sessionStorage.removeItem('vmz_g')}catch(e){}
+ await load();startRT();st.err='';go(t==='loja'&&!st.d.mine?'criarloja':'home')}
 async function doAuth(){cap();const g=i=>(($('#'+i)||{}).value||'').trim(),up=st.mode==='up';$('#sbtn').disabled=true;
  try{if(up){if(g('nome').length<2||!g('email')||g('senha').length<6)throw Error('Preenche nome, email e senha (mínimo 6 caracteres).');const r=await DB.signUp(g('email'),g('senha'),g('nome'),g('tel'),st.tipo);if(r.confirm){st.mode='in';st.err='✅ Conta criada! Confirma o teu email e depois entra.';return render()}}else{if(!g('email')||!g('senha'))throw Error('Preenche email e senha.');await DB.signIn(g('email'),g('senha'))}
   st.user=await DB.user();await load();startRT();st.err='';go(up&&st.tipo==='loja'?'criarloja':'home')}catch(e){ferr(msg(e))}}
@@ -919,6 +931,8 @@ new MutationObserver(()=>{const i=document.querySelector('#view input.mf:not([da
 })();
 
 (async()=>{try{await DB.init()}catch(e){console.error(e)}if(DB.demo)$('#demo').style.display='block';if(DB.needsConfig){st.scr='config';return render()}
- try{st.user=await DB.user();if(st.user){await load();startRT();st.scr='home'}}catch(e){console.error(e)}render()})();
+ const falha=new URLSearchParams(location.hash.slice(1)||location.search).get('error_description');if(falha)st.err='Não foi possível entrar com o Google: '+falha;
+  let t='';try{t=sessionStorage.getItem('vmz_g')||''}catch(e){}
+  try{st.user=await DB.user();if(st.user){await load();startRT();st.scr='home';try{sessionStorage.removeItem('vmz_g')}catch(e){}if(t==='loja'&&!st.d.mine)st.scr='criarloja'}}catch(e){console.error(e)}render()})();
 
 </script></body></html>
