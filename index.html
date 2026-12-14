@@ -672,6 +672,125 @@ go=function(scr,o){const de={scr:st.scr,tab:st.tab,sid:st.sid,pid:st.pid,ss:st.s
  ir(scr,o);if(hist.length)guarda()};
 function back(){const h=hist.pop()||{scr:'home',tab:'home',y:0},{y,...e}=h;Object.assign(st,e);render();$('#view').scrollTop=y}
 addEventListener('popstate',()=>{if($('#sv')){closeStory();render();guarda()}else if(hist.length){back();if(hist.length)guarda()}});
+/* ===== lojas perto de mim: mini GPS (mapa, perfil da loja, percurso) ===== */
+(()=>{
+const css=document.createElement('style');css.textContent=`
+.pgb{display:flex;align-items:center;gap:12px;width:calc(100% - 32px);margin:0 16px 12px;padding:12px 14px;border-radius:16px;background:linear-gradient(120deg,#0b5d2e,#2a9a52);color:#fff;text-align:left}
+.pgb b{display:block;font-size:14px}.pgb small{font-size:11.5px;opacity:.9}.pgb svg{flex:none}
+.pgw{position:sticky;top:0;z-index:5;height:min(42vh,340px);background:#dfe6dc}
+#pmap{position:absolute;inset:0}
+.pghud{position:absolute;left:10px;right:10px;top:10px;z-index:900;background:#0b5d2ef2;color:#fff;border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.4;display:none}
+.pghud.on{display:block}.pghud b{font-size:15px}
+.pgc{position:absolute;right:10px;bottom:24px;z-index:900;width:42px;height:42px;border-radius:50%;background:#fff;color:var(--g);display:grid;place-items:center;box-shadow:0 4px 12px #0004}
+.pgme{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px #1a73e833}
+.pgpin{width:38px;height:38px;border-radius:50%;background:#fff;border:3px solid var(--g);display:grid;place-items:center;overflow:hidden;color:var(--g);box-shadow:0 3px 8px #0005;transition:transform .2s}
+.pgpin img{width:100%;height:100%;object-fit:cover}.pgpin.on{border-color:#e53935;transform:scale(1.25)}
+.pgl{padding:12px 16px 20px}
+.pgr{display:flex;gap:8px;overflow-x:auto;margin-bottom:10px;scrollbar-width:none}
+.pgr button{padding:7px 14px;border-radius:18px;background:#f1f2ef;border:1px solid var(--bd);font-size:13px;white-space:nowrap}.pgr button.on{background:var(--g);color:#fff;border-color:var(--g)}
+.pgi{display:flex;gap:12px;align-items:center;border:1px solid var(--bd);border-radius:14px;padding:10px;margin-bottom:10px;width:100%;text-align:left}
+.pgi.on{border-color:var(--g);background:var(--gl)}
+.pgi .av{width:52px;height:52px;font-size:24px;flex:none}
+.pgi .av,.pgp .av{overflow:hidden}.pgi .av img,.pgp .av img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.pgd{margin-left:auto;text-align:right;font-weight:800;color:var(--g);font-size:14px;white-space:nowrap}.pgd small{display:block;color:var(--mu);font-weight:500;font-size:11px}
+.pgp{border:2px solid var(--g);border-radius:16px;padding:12px;margin-bottom:12px;background:#fff}
+.pgp .th1{display:flex;gap:12px;align-items:center}.pgp .av{width:60px;height:60px;font-size:28px;flex:none}
+.pgm{display:flex;gap:8px;margin:10px 0}.pgm button{flex:1;padding:9px;border-radius:10px;border:1px solid var(--bd);font-size:13px;font-weight:600}.pgm button.on{background:var(--g);color:#fff;border-color:var(--g)}
+.pgs{display:flex;gap:6px;overflow-x:auto;margin:8px 0;scrollbar-width:none}.pgs div{width:54px;height:54px;flex:none;border-radius:10px;background:#eef0ec;overflow:hidden;display:grid;place-items:center;cursor:pointer}.pgs img{width:100%;height:100%;object-fit:cover}
+.pgt{font-size:13px;margin:8px 0 0;list-style:none}.pgt li{padding:6px 0;border-top:1px solid var(--bd);display:flex;justify-content:space-between;gap:8px}.pgt span{color:var(--mu);white-space:nowrap}
+.pga{display:flex;gap:8px}.pga .btn{flex:1;margin:0;width:auto;font-size:13px;padding:11px;text-decoration:none}
+.pgq{border:1px solid var(--bd);border-radius:14px;padding:12px;margin-bottom:12px;background:var(--gl)}
+.pgst{position:absolute;left:50%;top:42px;transform:translateX(-50%);background:#f5a623;color:#fff;font:700 11px system-ui,sans-serif;padding:1px 7px;border-radius:9px;white-space:nowrap;box-shadow:0 2px 5px #0004;font-style:normal}
+`;document.head.appendChild(css);
+Object.assign(P,{gpsn:'<path d="M3 11l18-8-8 18-2-8z"/>',gpsl:'<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/>'});
+const PG={map:null,me:null,mk:{},ln:[],w:null,pos:null,rt:null,nav:false,lp:null,rq:0,rr:0,rl:0,err:''};
+st.pgR=5;st.pgM='foot';st.pgS=null;st.pgC=null;st.pgB=false;
+const num=x=>x==null||x===''?NaN:+x,SP=()=>st.pgM==='car'?8:1.35;
+const hs=(a,b,c,d)=>{const r=Math.PI/180,x=(c-a)*r,y=(d-b)*r,h=Math.sin(x/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin(y/2)**2;return 12742e3*Math.asin(Math.sqrt(h))};
+const fd=m=>m<950?Math.round(m/10)*10+' m':(m/1000).toFixed(m<10000?1:0).replace('.',',')+' km';
+const ft=s=>{const m=Math.max(1,Math.round(s/60));return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
+const near=()=>AS().map(s=>({s,la:num(s.lat),ln:num(s.lng)})).filter(x=>isFinite(x.la)&&isFinite(x.ln)).map(x=>({...x,d:PG.pos?hs(PG.pos.lat,PG.pos.lng,x.la,x.ln):null})).sort((a,b)=>(a.d==null?0:a.d)-(b.d==null?0:b.d));
+const rv=s=>{const r=rate(s);return r?+r.v:0},okc=x=>(!st.pgC||x.s.categoria===st.pgC)&&(!st.pgB||rv(x.s)>=4),vis=x=>x.s.id===st.pgS||okc(x)&&(st.pgR===0||!PG.pos||x.d<=st.pgR*1000);
+const vl=()=>{const a=near(),v=a.filter(vis),o=v.length||!PG.pos?v:a.filter(okc).slice(0,1);return st.pgB?o.slice().sort((a,b)=>rv(b.s)-rv(a.s)||(a.d||0)-(b.d||0)):o};
+let lib;const pLib=()=>lib||(lib=window.L?Promise.resolve():new Promise((ok,no)=>{const l=document.createElement('link');l.rel='stylesheet';l.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';document.head.appendChild(l);const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';s.onload=ok;s.onerror=()=>{lib=null;no()};document.head.appendChild(s)}));
+const MD={left:'à esquerda','slight left':'à esquerda','sharp left':'à esquerda',right:'à direita','slight right':'à direita','sharp right':'à direita'};
+function stepTxt(x){const m=x.maneuver,t=m.type,n=x.name?' para '+x.name:'',por=x.name?' por '+x.name:'';
+ if(t==='arrive')return'Chegaste à loja';if(t==='depart')return'Segue em frente'+por;if(m.modifier==='uturn')return'Faz inversão de marcha';
+ if(t==='roundabout'||t==='rotary')return'Na rotunda, continua'+n;if(!MD[m.modifier])return'Continua em frente'+por;return'Vira '+MD[m.modifier]+n}
+const pin=(s,on)=>L.divIcon({className:'',iconSize:[38,38],iconAnchor:[19,19],html:`<div class="pgpin ${on?'on':''}">${s.foto_url?`<img src="${esc(s.foto_url)}" alt="">`:ic('store')}</div>${rv(s)>=4?`<i class="pgst">★ ${rv(s).toFixed(1).replace('.',',')}</i>`:''}`});
+function pHud(h){const e=$('#phud');if(!e)return;e.innerHTML=h||'';e.classList.toggle('on',!!h)}
+function pPins(){const m=PG.map;if(!m)return;const l=vl();Object.keys(PG.mk).forEach(id=>{if(!l.some(x=>x.s.id===id)){PG.mk[id].remove();delete PG.mk[id]}});
+ l.forEach(x=>{const on=x.s.id===st.pgS;if(PG.mk[x.s.id])PG.mk[x.s.id].setIcon(pin(x.s,on));else{const k=PG.mk[x.s.id]=L.marker([x.la,x.ln],{icon:pin(x.s,on)}).addTo(m);k.on('click',()=>pSel(x.s.id))}})}
+function pMe(){const p=PG.pos,m=PG.map;if(!p||!m)return;if(PG.me)PG.me.setLatLng([p.lat,p.lng]);else PG.me=L.marker([p.lat,p.lng],{icon:L.divIcon({className:'',html:'<div class="pgme"></div>',iconSize:[18,18]}),zIndexOffset:900}).addTo(m)}
+function pFit(){const m=PG.map;if(!m||!PG.pos||st.pgS)return;const b=L.latLngBounds([[PG.pos.lat,PG.pos.lng]]);vl().forEach(x=>b.extend([x.la,x.ln]));m.fitBounds(b.pad(.2),{maxZoom:16})}
+function pProfile(s,l){const x=l.find(y=>y.s.id===s.id);if(!x)return'';const r=PG.rt,pr=st.d.prods.filter(q=>q.store_id===s.id),mo=st.pgM,
+ wa=s.whatsapp?`<a class="btn out" href="https://wa.me/${esc(String(s.whatsapp).replace(/\D/g,''))}" target="_blank">WhatsApp</a>`:'',
+ gm=`https://www.google.com/maps/dir/?api=1&destination=${x.la},${x.ln}&travelmode=${mo==='car'?'driving':'walking'}`;
+ return `<div class="pgp"><div class="th1"><div class="av" style="background:${BG[s.categoria]||'#eee'}">${th({foto_url:s.foto_url},sEm(s))}</div><div style="font-size:12.5px;color:var(--mu)"><b style="display:flex;align-items:center;gap:4px;color:var(--tx);font-size:16px">${esc(s.nome)} <span class="ver">${ic('check')}</span></b>${esc(s.categoria)} · ${rtxt(s)}<br>${st.d.folCount[s.id]||0} seguidores · ${pr.length} produtos</div></div>
+<p style="font-size:13px;margin:8px 0 0">${esc(s.endereco)}, ${esc(s.cidade)}</p>${s.descricao?`<p style="font-size:12.5px;color:var(--mu);margin-top:4px">${esc(s.descricao).slice(0,110)}</p>`:''}
+${pr.length?`<div class="pgs">${pr.slice(0,6).map(q=>`<div onclick="go('product',{pid:'${q.id}',size:null,q:1})">${th(q,q.emoji||'')}</div>`).join('')}</div>`:''}
+<div class="pgm"><button class="${mo==='foot'?'on':''}" onclick="pMode('foot')">A pé</button><button class="${mo==='car'?'on':''}" onclick="pMode('car')">De carro</button></div>
+<div style="font-size:14px"><b>${r?fd(r.d)+' · '+ft(r.t):PG.rl?'A calcular o percurso...':PG.pos?'Percurso indisponível':'Sem sinal de GPS ainda'}</b>${r&&r.a?' <small style="color:var(--mu)">(linha reta)</small>':''}</div>
+${r&&r.steps.length?`<ul class="pgt">${r.steps.slice(0,PG.nav?99:4).map(q=>`<li>${esc(q.t)}<span>${q.d?fd(q.d):''}</span></li>`).join('')}</ul>`:''}
+<div class="pga" style="margin-top:10px"><button class="btn" onclick="pNav()">${ic('gpsn')} ${PG.nav?'Parar GPS':'Iniciar GPS'}</button><button class="btn out" onclick="go('store',{sid:'${s.id}',ss:'Produtos'})">Ver loja</button></div>
+<div class="pga" style="margin-top:8px">${wa}<a class="btn out" href="${gm}" target="_blank">Google Maps</a></div></div>`}
+function pPanel(){const e=$('#pp');if(!e)return;const l=near(),s=st.pgS&&gs(st.pgS);let h='';
+ if(PG.err)h+=`<div class="aviso">${esc(PG.err)}</div><button class="btn out" style="width:100%;margin:0 0 12px" onclick="pRetry()">Tentar de novo</button>`;else if(!PG.pos)h+='<div class="aviso">A procurar o teu GPS...</div>';
+ if(s)h+=pProfile(s,l);
+ h+=pSum()+`<div class="pgr">${[1,3,5,10,0].map(k=>`<button class="${st.pgR===k?'on':''}" onclick="pRaio(${k})">${k?k+' km':'Sem limite'}</button>`).join('')}</div>`;
+ const v=vl(),far=st.pgR!==0&&PG.pos&&v.length&&v.every(x=>x.d>st.pgR*1000);
+ if(far)h+=`<div class="aviso">Nenhuma loja${st.pgC?' de '+esc(st.pgC):''} perto de ti. A mais próxima está a ${fd(v[0].d)}.</div>`;
+ h+=v.length?v.map(x=>`<button class="pgi ${x.s.id===st.pgS?'on':''}" onclick="pSel('${x.s.id}')"><div class="av" style="background:${BG[x.s.categoria]||'#eee'}">${th({foto_url:x.s.foto_url},sEm(x.s))}</div><div style="font-size:12px;color:var(--mu)"><b style="display:block;color:var(--tx);font-size:14px">${esc(x.s.nome)}</b>${esc(x.s.categoria)} · ${rtxt(x.s)}</div>${x.d!=null?`<div class="pgd">${fd(x.d)}${x.d<3e4?`<small>${ft(x.d/1.35)} a pé</small>`:''}</div>`:''}</button>`).join(''):`<div class="empty"><p>${l.length?(st.pgB?'Ainda não há lojas com boa avaliação (4 ★ ou mais) aqui. Tenta aumentar o raio.':'Nenhuma loja neste raio. Aumenta a distância.'):'Ainda não há lojas com localização.'}</p></div>`;
+ e.innerHTML=h}
+function pDraw(){const m=PG.map,r=PG.rt;PG.ln.forEach(x=>x.remove());PG.ln=[];if(!m||!r)return;const o={lineCap:'round',lineJoin:'round'};
+ PG.ln=[L.polyline(r.pts,{...o,color:'#fff',weight:9}).addTo(m),L.polyline(r.pts,{...o,color:'#0b5d2e',weight:5,dashArray:r.a?'2 10':null}).addTo(m)];if(!PG.nav)m.fitBounds(L.latLngBounds(r.pts).pad(.25),{maxZoom:17})}
+async function pRoute(){const s=st.pgS&&gs(st.pgS),p=PG.pos;if(!s||!PG.map)return;if(!p)return pPanel();const a=num(s.lat),b=num(s.lng),q=++PG.rq;PG.rl=1;pPanel();let r;
+ try{const j=await(await fetch(`https://routing.openstreetmap.de/routed-${st.pgM}/route/v1/${st.pgM==='car'?'driving':'foot'}/${p.lng},${p.lat};${b},${a}?overview=full&geometries=geojson&steps=true`)).json(),o=j.routes[0];
+  r={d:o.distance,t:o.duration,pts:o.geometry.coordinates.map(c=>[c[1],c[0]]),steps:o.legs[0].steps.map(x=>({t:stepTxt(x),d:x.distance,loc:[x.maneuver.location[1],x.maneuver.location[0]]}))};
+  r.steps.forEach(x=>{let bi=0,bd=1e12;r.pts.forEach((c,i)=>{const d=hs(x.loc[0],x.loc[1],c[0],c[1]);if(d<bd){bd=d;bi=i}});x.i=bi})}
+ catch(e){const d=hs(p.lat,p.lng,a,b);r={d,t:d/SP(),pts:[[p.lat,p.lng],[a,b]],steps:[],a:1}}
+ if(q!==PG.rq)return;PG.rl=0;PG.rt=r;pDraw();pPanel()}
+function pTrack(){const r=PG.rt,p=PG.pos;if(!r||!p||!PG.map)return;let bi=0,bd=1e12;r.pts.forEach((c,i)=>{const d=hs(p.lat,p.lng,c[0],c[1]);if(d<bd){bd=d;bi=i}});
+ if(bd>70&&Date.now()-PG.rr>15000){PG.rr=Date.now();toast('A recalcular o percurso...');return pRoute()}
+ const cum=i=>{let t=0;for(let k=bi;k<i;k++)t+=hs(r.pts[k][0],r.pts[k][1],r.pts[k+1][0],r.pts[k+1][1]);return t},left=cum(r.pts.length-1),nx=r.steps.find(x=>x.i>bi);
+ if(left<30){PG.nav=false;pHud();pPanel();return toast('Chegaste à loja')}
+ pHud(`<b>${nx?esc(nx.t):'Segue em frente'}</b>${nx?' · em '+fd(cum(nx.i)):''}<br>Faltam ${fd(left)} · ${ft(left/SP())}`);PG.map.panTo([p.lat,p.lng])}
+function pWatch(){if(!navigator.geolocation){PG.err='O teu aparelho não tem GPS no navegador.';return pPanel()}
+ PG.w=navigator.geolocation.watchPosition(g=>{const first=!PG.pos;PG.pos={lat:g.coords.latitude,lng:g.coords.longitude,acc:g.coords.accuracy};PG.err='';pMe();
+  if(first&&PG.map){pPins();pFit();pPanel();if(st.pgS)pRoute()}else if(PG.nav)pTrack();else if(!PG.lp||hs(PG.lp.lat,PG.lp.lng,PG.pos.lat,PG.pos.lng)>30){PG.lp=PG.pos;pPanel()}},
+ e=>{PG.err=e.code===1?'Ativa a localização (GPS) e permite o acesso para ver as lojas perto de ti.':'Não consegui obter o GPS. Tenta num local aberto.';PG.w=null;pPanel()},{enableHighAccuracy:true,maximumAge:5000,timeout:20000})}
+async function pInit(){if(PG.map){try{PG.map.remove()}catch(e){}PG.map=null}PG.me=null;PG.mk={};PG.ln=[];
+ try{await pLib()}catch(e){const p=$('#pp');if(p)p.innerHTML='<div class="empty"><p>Não carreguei o mapa. Verifica a internet.</p></div>';return}
+ if(st.scr!=='perto'||!$('#pmap'))return;const s=st.pgS&&gs(st.pgS),n=near()[0],c=PG.pos||(s?{lat:num(s.lat),lng:num(s.lng)}:n?{lat:n.la,lng:n.ln}:{lat:-25.9692,lng:32.5732});
+ PG.map=L.map('pmap',{zoomControl:false,attributionControl:false}).setView([c.lat,c.lng],PG.pos?15:13);
+ L.control.attribution({prefix:false,position:'bottomleft'}).addAttribution('© OpenStreetMap').addTo(PG.map);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(PG.map);
+ pPins();pMe();pPanel();if(st.pgS)pRoute();if(PG.w==null)pWatch()}
+function pStop(){if(PG.w!=null&&navigator.geolocation)navigator.geolocation.clearWatch(PG.w);PG.w=null;PG.nav=false;if(PG.map){try{PG.map.remove()}catch(e){}PG.map=null}}
+function pSel(id){st.pgS=id;PG.rt=null;PG.nav=false;pHud();pPins();pPanel();pRoute();$('#view').scrollTo({top:0,behavior:'smooth'})}
+function pSum(){const a=near(),c={};a.forEach(x=>c[x.s.categoria]=(c[x.s.categoria]||0)+1);
+ return `<div class="pgq"><b>${a.length} loja${a.length===1?'':'s'} no GPS</b><div class="pgr" style="margin:8px 0 0"><button class="${st.pgB?'on':''}" onclick="pBest()">Melhores ★</button><button class="${st.pgC?'':'on'}" onclick="pCat(null)">Todas (${a.length})</button>${Object.keys(c).map(k=>`<button class="${st.pgC===k?'on':''}" onclick="pCat('${esc(k)}')">${esc(k)} (${c[k]})</button>`).join('')}</div><button class="btn" style="width:100%;margin:10px 0 0" onclick="pNext()">Seguinte ›</button></div>`}
+function pBest(){st.pgB=!st.pgB;pPins();pPanel();pFit()}
+function pCat(k){st.pgC=k;const s=st.pgS&&gs(st.pgS);if(s&&k&&s.categoria!==k){st.pgS=null;PG.rt=null;PG.nav=false;pHud();PG.ln.forEach(x=>x.remove());PG.ln=[]}pPins();pPanel();pFit()}
+function pNext(){const v=vl();if(!v.length)return toast('Sem lojas');const i=v.findIndex(x=>x.s.id===st.pgS);pSel(v[(i+1)%v.length].s.id)}
+function pRaio(k){st.pgR=k;pPins();pPanel();pFit()}
+function pMode(m){st.pgM=m;PG.nav=false;pHud();pRoute()}
+function pNav(){if(PG.nav){PG.nav=false;pHud();pDraw();return pPanel()}if(!PG.pos)return toast('Ainda sem sinal de GPS');if(!PG.rt)return toast('Espera o percurso carregar');
+ PG.nav=true;PG.map.setView([PG.pos.lat,PG.pos.lng],17);pPanel();pTrack()}
+function pCenter(){if(PG.pos&&PG.map)PG.map.setView([PG.pos.lat,PG.pos.lng],16);else pRetry()}
+function pRetry(){if(PG.w!=null)navigator.geolocation.clearWatch(PG.w);PG.w=null;PG.err='';pWatch();pPanel()}
+function pOpen(){st.pgS=null;PG.rt=null;go('perto')}
+function pGo(id){st.pgS=id;PG.rt=null;go('perto')}
+Object.assign(window,{pBest,pCat,pNext,pSel,pRaio,pMode,pNav,pCenter,pRetry,pOpen,pGo});
+V.perto=()=>`<div class="bar"><button onclick="back()" aria-label="Voltar">${ic('back')}</button><h1>Lojas perto de mim</h1><span style="width:22px"></span></div><div class="pgw"><div id="pmap"></div><div class="pghud" id="phud"></div><button class="pgc" aria-label="Centrar no meu GPS" onclick="pCenter()">${ic('gpsl')}</button></div><div class="pgl" id="pp"></div>`;
+const rnd=render;
+render=function(){const c=$('#pmap');if(st.scr==='perto'&&PG.map&&c&&PG.map._container===c){pPins();pPanel();return}if(st.scr!=='perto'&&(PG.map||PG.w!=null))pStop();rnd();if(st.scr==='perto')pInit()};
+const BTN=()=>`<button class="pgb" onclick="pOpen()">${ic('gpsn')}<span><b>Lojas perto de mim</b><small>Mini GPS com perfil da loja e percurso</small></span><span style="margin-left:auto">${ic('arrow')}</span></button>`;
+const h0=V.home,s0=V.stores,l0=V.store;
+V.home=()=>h0().replace('</label>','</label>'+BTN());
+V.stores=()=>{const h=s0();return h.includes('<button class="mj"')?h.replace('<button class="mj"',BTN()+'<button class="mj"'):h.replace('<div class="chips">',BTN()+'<div class="chips">')};
+V.store=()=>{const h=l0(),s=gs(st.sid);return s&&st.ss==='Sobre'&&isFinite(num(s.lat))?h+`<button class="btn" style="margin-top:6px" onclick="pGo('${s.id}')">${ic('gpsn')} Como chegar (mini GPS)</button>`:h};
+})();
+
 (async()=>{try{await DB.init()}catch(e){console.error(e)}if(DB.demo)$('#demo').style.display='block';if(DB.needsConfig){st.scr='config';return render()}
  try{st.user=await DB.user();if(st.user){await load();startRT();st.scr='home'}}catch(e){console.error(e)}render()})();
 
